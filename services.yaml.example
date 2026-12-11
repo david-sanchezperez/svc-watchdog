@@ -1,0 +1,6 @@
+# Copia a services.yaml y ajusta. Cada clave es el nombre que usa el
+# servicio al llamar a beat(service, ...) desde su propio heartbeat.py.
+services:
+  inbox-organizer:
+    max_age_minutes: 90     # el ciclo real tarda ~1h; margen de un ciclo perdido
+    fail_threshold: 3
