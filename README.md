@@ -1,8 +1,9 @@
 # svc-watchdog
 
-Un *dead man's switch* diminuto para servicios de larga duración: no
-comprueba "¿está vivo el proceso?" (eso ya lo hace `systemd`), comprueba
-"¿la última vez que este servicio intentó hacer su trabajo, lo consiguió?".
+Dos preguntas distintas sobre tus proyectos que nadie hace por ti: "¿sigue
+funcionando lo que ya tengo corriendo?" (`heartbeat`/`check`) y "¿sigue al
+día lo que no reviso cada día?" (`ecosystem`). `systemd` ya te dice si un
+proceso está vivo — esto comprueba las dos cosas que `systemd` no sabe.
 
 ## Por qué existe
 
@@ -20,16 +21,25 @@ minutos, no en 3 meses.
 
 ## Cómo funciona
 
-Dos piezas, deliberadamente separadas:
+Tres piezas:
 
 1. **`svc_watchdog/heartbeat.py`** — se copia (no se instala como
    dependencia) dentro de cada proyecto que quieras vigilar. Una función,
    `beat(service, ok, detail)`, que llamas tras cada ciclo real de trabajo
    — "conectó al IMAP y procesó N correos", no "el bucle no ha crasheado".
-2. **Este repo** — UNA instancia en la máquina, corre cada 15 min vía
-   `systemd` timer, lee los heartbeats de todos los servicios configurados
-   en `services.yaml` y manda una alerta a Telegram si alguno lleva
-   demasiado sin reportar, o lleva varios fallos consecutivos.
+2. **`svc_watchdog/check.py`** — UNA instancia en la máquina, corre cada 15
+   min vía `systemd` timer, lee los heartbeats de todos los servicios
+   configurados en `services.yaml` y manda una alerta a Telegram si alguno
+   lleva demasiado sin reportar, o lleva varios fallos consecutivos.
+3. **`svc_watchdog/ecosystem.py`** — un chequeo diario distinto, no de
+   liveness sino de salud/vigencia: por cada repo de `~/code` con `.git`,
+   cuántos commits va detrás de su remoto (`git fetch` + `rev-list`), si
+   tiene tests y están en verde, si hay commits locales sin subir desde
+   hace más de 3 días, y si el sitio público (espacio-latente.com, u otra
+   URL que le pases) responde. Un único mensaje de Telegram, corto si todo
+   está bien, con el detalle si no. Nace de un hallazgo real (11/12/2026):
+   un fork de llama.cpp llevaba 834 commits sin actualizar sin que nadie
+   lo notara, hasta que hizo falta a mano para probar un modelo nuevo.
 
 ## Quick start
 
@@ -37,7 +47,8 @@ Dos piezas, deliberadamente separadas:
 pip install -r requirements.txt
 cp services.yaml.example services.yaml   # añade tus servicios
 cp .env.example .env                     # token/chat de Telegram para alertas
-python3 -m svc_watchdog.check            # prueba manual
+python3 -m svc_watchdog.check            # prueba manual (heartbeats)
+python3 -m svc_watchdog.ecosystem --code-dir ~/code --site "espacio-latente=https://espacio-latente.com"
 ```
 
 Para vigilar un servicio nuevo, copia `svc_watchdog/heartbeat.py` dentro de
@@ -54,12 +65,13 @@ except Exception as e:
     raise
 ```
 
-## Instalar como timer (systemd --user)
+## Instalar como timers (systemd --user)
 
 ```bash
-cp systemd/watchdog.service systemd/watchdog.timer ~/.config/systemd/user/
+cp systemd/*.service systemd/*.timer ~/.config/systemd/user/
 systemctl --user daemon-reload
-systemctl --user enable --now watchdog.timer
+systemctl --user enable --now watchdog.timer      # heartbeats, cada 15 min
+systemctl --user enable --now ecosystem.timer     # ecosistema, una vez al día (08:00)
 ```
 
 ## Primer caso real: inbox-organizer

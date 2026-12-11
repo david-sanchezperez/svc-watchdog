@@ -1,0 +1,8 @@
+[Unit]
+Description=svc-watchdog ecosystem — dependencias desactualizadas, tests, trabajo sin subir, sitio público
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/code/svc-watchdog
+ExecStart=%h/code/svc-watchdog/.venv/bin/python -m svc_watchdog.ecosystem --code-dir %h/code --site "espacio-latente=https://espacio-latente.com"
+EnvironmentFile=%h/code/svc-watchdog/.env
